@@ -93,4 +93,4 @@ def half_cut_entropy(state):
     schmidt = np.linalg.svd(psi.reshape(2 ** (n - k), 2**k), compute_uv=False)
     p = schmidt**2
     p = p[p > 1e-15] / p.sum()
-    return float(-(p * np.log2(p)).sum())
+    return max(0.0, float(-(p * np.log2(p)).sum()))  # max() turns -0.0 into 0.0
