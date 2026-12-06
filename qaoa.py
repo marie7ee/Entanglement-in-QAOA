@@ -38,6 +38,46 @@ def qaoa_states(G, gammas, betas):
     return states
 
 
+def mean_cut(probs, cuts):
+    """Expected cut value <C> under the distribution probs."""
+    return float(np.asarray(probs) @ np.asarray(cuts))
+
+
+def cvar_cut(probs, cuts, alpha):
+    """CVaR_alpha of the cut: the mean cut over the best alpha fraction of the distribution.
+
+    Since we maximize the cut, the "best" tail is the highest cut values. The probability
+    mass at the boundary cut value is split so the tail holds exactly alpha. alpha = 1
+    gives the mean; alpha -> 0 gives the largest cut with nonzero probability.
+    `cuts` must be non-negative integers, as from graphs.cut_values.
+    """
+    if not 0 < alpha <= 1:
+        raise ValueError(f"alpha must be in (0, 1], got {alpha}")
+    probs = np.asarray(probs, dtype=float)
+    cuts = np.asarray(cuts)
+    if not np.issubdtype(cuts.dtype, np.integer):
+        raise TypeError("cuts must be integers")
+    mass = np.bincount(cuts, weights=probs / probs.sum())[::-1]  # mass at each cut value, best first
+    values = np.arange(len(mass))[::-1]
+    mass_before = np.cumsum(mass) - mass
+    in_tail = np.clip(alpha - mass_before, 0, mass)
+    return float(in_tail @ values / alpha)
+
+
+def objective(params, G, cuts, kind="mean", alpha=0.25):
+    """Value to minimize with COBYLA: minus the mean or CVaR cut of the final QAOA state.
+
+    params is [gamma_1..gamma_p, beta_1..beta_p]; cuts is graphs.cut_values(G).
+    """
+    p = len(params) // 2
+    probs = qaoa_states(G, params[:p], params[p:])[-1].probabilities()
+    if kind == "mean":
+        return -mean_cut(probs, cuts)
+    if kind == "cvar":
+        return -cvar_cut(probs, cuts, alpha)
+    raise ValueError(f"kind must be 'mean' or 'cvar', got {kind!r}")
+
+
 def half_cut_entropy(state):
     """Von Neumann entropy in bits of qubits 0..n/2-1 against qubits n/2..n-1.
 
