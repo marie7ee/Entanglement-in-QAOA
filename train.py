@@ -4,6 +4,7 @@ Examples:
     python train.py --n 8 --seed 0 --objective mean
     python train.py --n 12 --seed 1 --objective cvar --alpha 0.25
     python train.py --all            # every (n, seed, objective) in the README
+    python train.py --all --objective mean   # all 9 graphs, mean objective only
 
 Each run writes results/runs/n{n}_s{seed}_{objective}.csv (one row per layer, README
 format) and a matching .json with the trained parameters and optimizer details. Runs
@@ -116,7 +117,7 @@ def main():
     ap.add_argument("--n", type=int)
     ap.add_argument("--seed", type=int)
     ap.add_argument("--objective", choices=["mean", "cvar"])
-    ap.add_argument("--all", action="store_true", help="run every agreed (n, seed, objective)")
+    ap.add_argument("--all", action="store_true", help="run every agreed (n, seed); both objectives unless --objective is given")
     ap.add_argument("--alpha", type=float, default=ALPHA)
     ap.add_argument("--p", type=int, default=P)
     ap.add_argument("--dt", type=float, default=RAMP_DT, help="linear-ramp height")
@@ -130,7 +131,7 @@ def main():
     if args.all:
         for n in SIZES:
             for seed in SEEDS:
-                for kind in ("mean", "cvar"):
+                for kind in [args.objective] if args.objective else ["mean", "cvar"]:
                     run_one(n, seed, kind, args, runs_dir)
         count = combine(runs_dir, args.out / "all_runs.csv")
         print(f"Wrote {args.out / 'all_runs.csv'} from {count} runs")
