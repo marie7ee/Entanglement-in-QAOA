@@ -1,0 +1,56 @@
+"""QAOA states for Max-Cut and the half-cut entanglement entropy.
+
+Conventions:
+- Cost layer exp(-i γ C) with C = Σ_edges (1 - Z_i Z_j)/2. Up to a global phase this is
+  RZZ(-γ) on every edge, so larger γ pushes toward larger cuts.
+- Mixer layer exp(-i β Σ X_i) = RX(2β) on every qubit.
+- Layer 0 is the starting |+>^n state.
+"""
+
+import numpy as np
+from qiskit import QuantumCircuit
+from qiskit.quantum_info import Statevector
+
+
+def qaoa_layer(G, gamma, beta):
+    """One QAOA layer (cost then mixer) as a circuit."""
+    qc = QuantumCircuit(G.number_of_nodes())
+    for i, j in G.edges():
+        qc.rzz(-gamma, i, j)
+    qc.rx(2 * beta, range(G.number_of_nodes()))
+    return qc
+
+
+def qaoa_states(G, gammas, betas):
+    """The state after each layer: [|+>, after layer 1, ..., after layer p].
+
+    Returns a list of p + 1 Statevectors. The last one is the full QAOA state, so its
+    probabilities() line up with graphs.cut_values(G).
+    """
+    if len(gammas) != len(betas):
+        raise ValueError(f"got {len(gammas)} gammas but {len(betas)} betas")
+    n = G.number_of_nodes()
+    state = Statevector.from_label("+" * n)
+    states = [state]
+    for gamma, beta in zip(gammas, betas):
+        state = state.evolve(qaoa_layer(G, gamma, beta))
+        states.append(state)
+    return states
+
+
+def half_cut_entropy(state):
+    """Von Neumann entropy in bits of qubits 0..n/2-1 against qubits n/2..n-1.
+
+    Uses the Schmidt decomposition: with Qiskit's little-endian order, index
+    k = high * 2**(n/2) + low, so reshaping the amplitudes to (2**(n - n/2), 2**(n/2))
+    puts the high qubits on the rows and the low qubits (0..n/2-1) on the columns.
+    """
+    psi = np.asarray(state.data if isinstance(state, Statevector) else state)
+    n = int(np.log2(psi.size))
+    if 2**n != psi.size:
+        raise ValueError(f"state length {psi.size} is not a power of 2")
+    k = n // 2
+    schmidt = np.linalg.svd(psi.reshape(2 ** (n - k), 2**k), compute_uv=False)
+    p = schmidt**2
+    p = p[p > 1e-15] / p.sum()
+    return float(-(p * np.log2(p)).sum())
